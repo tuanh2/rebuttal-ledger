@@ -1,0 +1,4 @@
+{
+  "R1": "We added Section 2.1 explicitly bounding malicious RPC relays under partial synchrony and proved Lemma 1.",
+  "R2": "We added Table 2 in Section 4 reporting p50/p95 latency for 3-validator (1.4s) vs 5-validator (2.1s) runs."
+}

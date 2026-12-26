@@ -1,0 +1,4 @@
+[
+  "Please clarify the threat model assumption regarding malicious RPC relays and add a formal security bound.",
+  "Provide empirical latency benchmarks comparing 5-validator consensus vs 3-validator consensus in Section 4."
+]

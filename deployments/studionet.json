@@ -1,0 +1,10 @@
+{
+  "network": "studionet",
+  "chainId": 61999,
+  "contract": "RebuttalLedger",
+  "contractAddress": "0x678b269042E570cfdC69D433B21CB86a6D20cae0",
+  "deployerAddress": "0x6A6916cFe543A8eCA9fC62981C407d4eB997D775",
+  "deployTxHash": "0xace6c7f27b74a120b800680d805c9994f878160eb0b76734225d7e3f4bf06823",
+  "explorerUrl": "https://explorer-studio.genlayer.com/address/0x678b269042E570cfdC69D433B21CB86a6D20cae0",
+  "consensusStatus": "ACCEPTED"
+}
