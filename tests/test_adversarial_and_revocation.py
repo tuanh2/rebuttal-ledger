@@ -69,3 +69,42 @@ def test_unauthorized_role_and_revocation():
     gl_mock.message.sender_address = owner_addr
     c.revoke_case("paper-rev")
     assert c.is_ready_for_rereview("paper-rev", commit) is False
+
+
+def test_steward_regression_human_resolve_requires_verified_quote():
+    c = RebuttalLedger()
+    c.register_case("paper-stew", "Steward Regression", COMMENTS)
+    commit = c.submit_response("paper-stew", RESP_OK, VALID_URL, sha256_hex(SAMPLE_MS))
+    gl_mock.nondet.web.routes = {VALID_URL: MockWebResponse(status=200, body=SAMPLE_MS.encode("utf-8"))}
+    gl_mock.nondet.mock_response = json.dumps({
+        "assessments": [
+            {"comment_id": "R1", "status": "ADDRESSED", "quote": "added Section 2.1 explicitly bounding malicious RPC relays", "quote_source": "response"},
+            {"comment_id": "R2", "status": "AMBIGUOUS", "quote": "", "quote_source": ""},
+        ]
+    })
+    assert c.evaluate("paper-stew") == "AMBIGUOUS"
+    assert c.is_ready_for_rereview("paper-stew", commit) is False
+
+    # 1. Empty quote -> rejected
+    with pytest.raises(Exception, match="INPUT:"):
+        c.resolve_ambiguous("paper-stew", "R2", "ADDRESSED", "", "response")
+    # 2. Fabricated quote -> rejected
+    with pytest.raises(Exception, match="INPUT:"):
+        c.resolve_ambiguous("paper-stew", "R2", "ADDRESSED", "This quote does not exist anywhere", "response")
+    # 3. Wrong-case quote -> rejected
+    with pytest.raises(Exception, match="INPUT:"):
+        c.resolve_ambiguous("paper-stew", "R2", "ADDRESSED", "table 2 reports p50/p95 latency", "manuscript")
+    assert c.is_ready_for_rereview("paper-stew", commit) is False
+
+    # 4. Valid manuscript quote (exact case) -> READY_FOR_REREVIEW + gate True
+    assert (
+        c.resolve_ambiguous(
+            "paper-stew",
+            "R2",
+            "ADDRESSED",
+            "Table 2 reports p50/p95 latency across 100 trials",
+            "manuscript",
+        )
+        == "READY_FOR_REREVIEW"
+    )
+    assert c.is_ready_for_rereview("paper-stew", commit) is True

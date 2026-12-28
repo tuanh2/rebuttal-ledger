@@ -2,6 +2,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.harness import MockWebResponse, gl_mock
 
 from contracts.RebuttalLedger import RebuttalLedger
@@ -78,6 +80,20 @@ def test_ambiguous_human_resolution():
     assert c.evaluate("paper-amb") == "AMBIGUOUS"
     assert c.is_ready_for_rereview("paper-amb", commit) is False
 
-    assert c.resolve_ambiguous("paper-amb", "R2", "ADDRESSED") == "READY_FOR_REREVIEW"
+    # Steward regression: resolving ADDRESSED without a verified quote must be rejected
+    with pytest.raises(Exception, match="INPUT:"):
+        c.resolve_ambiguous("paper-amb", "R2", "ADDRESSED")
+    assert c.is_ready_for_rereview("paper-amb", commit) is False
+
+    assert (
+        c.resolve_ambiguous(
+            "paper-amb",
+            "R2",
+            "ADDRESSED",
+            "We added Table 2 in Section 4 reporting p50/p95 latency",
+            "response",
+        )
+        == "READY_FOR_REREVIEW"
+    )
     assert c.get_case("paper-amb")["human_resolved"] is True
     assert c.is_ready_for_rereview("paper-amb", commit) is True

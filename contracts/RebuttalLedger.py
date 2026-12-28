@@ -104,8 +104,8 @@ class CaseRevoked(gl.Event):
         self.revoker = revoker
 
 
-def _normalize_ws(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().casefold()
+def _collapse_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _validate_ref(ref: str) -> str:
@@ -227,7 +227,7 @@ def _canonicalize_evaluation(
             "error_tag": error_tag,
         }
 
-    norm_manuscript = _normalize_ws(manuscript_text)
+    ws_manuscript = _collapse_ws(manuscript_text)
     by_rid: dict[str, dict] = {}
     for entry in raw_items or []:
         if not isinstance(entry, dict):
@@ -242,6 +242,7 @@ def _canonicalize_evaluation(
                 "status": "NOT_ADDRESSED",
                 "quote": "",
                 "quote_source": "",
+                "quote_verified": False,
             }
             continue
 
@@ -252,11 +253,11 @@ def _canonicalize_evaluation(
         q_source = str(entry.get("quote_source", "")).strip().lower()
 
         if status == "ADDRESSED":
-            norm_quote = _normalize_ws(quote)
-            norm_resp = _normalize_ws(responses_by_rid.get(rid, ""))
+            ws_quote = _collapse_ws(quote)
+            ws_resp = _collapse_ws(responses_by_rid.get(rid, ""))
             src_ok = (
-                (q_source == "response" and len(norm_quote) >= 6 and norm_quote in norm_resp)
-                or (q_source == "manuscript" and len(norm_quote) >= 6 and norm_quote in norm_manuscript)
+                (q_source == "response" and len(ws_quote) >= 6 and ws_quote in ws_resp)
+                or (q_source == "manuscript" and len(ws_quote) >= 6 and ws_quote in ws_manuscript)
             )
             if src_ok:
                 by_rid[rid] = {
@@ -264,6 +265,7 @@ def _canonicalize_evaluation(
                     "status": "ADDRESSED",
                     "quote": quote,
                     "quote_source": q_source,
+                    "quote_verified": True,
                 }
             else:
                 by_rid[rid] = {
@@ -271,15 +273,16 @@ def _canonicalize_evaluation(
                     "status": "AMBIGUOUS",
                     "quote": "",
                     "quote_source": "",
+                    "quote_verified": False,
                 }
         elif status in ("PARTIALLY_ADDRESSED", "EVADED", "NOT_ADDRESSED"):
-            # Keep verified quote if valid, else clear quote cleanly
-            norm_quote = _normalize_ws(quote)
-            norm_resp = _normalize_ws(responses_by_rid.get(rid, ""))
-            if not (
-                (q_source == "response" and len(norm_quote) >= 6 and norm_quote in norm_resp)
-                or (q_source == "manuscript" and len(norm_quote) >= 6 and norm_quote in norm_manuscript)
-            ):
+            ws_quote = _collapse_ws(quote)
+            ws_resp = _collapse_ws(responses_by_rid.get(rid, ""))
+            src_ok = (
+                (q_source == "response" and len(ws_quote) >= 6 and ws_quote in ws_resp)
+                or (q_source == "manuscript" and len(ws_quote) >= 6 and ws_quote in ws_manuscript)
+            )
+            if not src_ok:
                 quote = ""
                 q_source = ""
             by_rid[rid] = {
@@ -287,6 +290,7 @@ def _canonicalize_evaluation(
                 "status": status,
                 "quote": quote,
                 "quote_source": q_source,
+                "quote_verified": bool(src_ok),
             }
         else:
             by_rid[rid] = {
@@ -294,6 +298,7 @@ def _canonicalize_evaluation(
                 "status": "AMBIGUOUS",
                 "quote": "",
                 "quote_source": "",
+                "quote_verified": False,
             }
 
     ordered: list[dict] = []
@@ -585,7 +590,14 @@ Return ONLY valid JSON:
         return case.verdict
 
     @gl.public.write
-    def resolve_ambiguous(self, ref: str, comment_id: str, resolution_code: str) -> str:
+    def resolve_ambiguous(
+        self,
+        ref: str,
+        comment_id: str,
+        resolution_code: str,
+        quote: str = "",
+        quote_source: str = "",
+    ) -> str:
         clean_ref = _validate_ref(ref)
         if clean_ref not in self.cases:
             raise gl.vm.UserError(f"STATE: case '{clean_ref}' not found")
@@ -602,6 +614,43 @@ Return ONLY valid JSON:
         if code not in ("ADDRESSED", "PARTIALLY_ADDRESSED", "EVADED", "NOT_ADDRESSED"):
             raise gl.vm.UserError("INPUT: resolution_code must be ADDRESSED, PARTIALLY_ADDRESSED, EVADED, or NOT_ADDRESSED")
 
+        clean_quote = str(quote or "").strip()[:MAX_QUOTE_CHARS]
+        q_source = str(quote_source or "").strip().lower()
+        if code == "ADDRESSED":
+            if q_source not in ("response", "manuscript"):
+                raise gl.vm.UserError("INPUT: ADDRESSED resolution requires quote_source ('response' or 'manuscript')")
+            ws_quote = _collapse_ws(clean_quote)
+            if len(ws_quote) < 6:
+                raise gl.vm.UserError("INPUT: ADDRESSED resolution requires a verified quote (>= 6 chars)")
+            if q_source == "response":
+                resp_list = json.loads(case.responses_json or "[]")
+                resp_map = {r["id"]: r.get("text", "") for r in resp_list}
+                if ws_quote not in _collapse_ws(resp_map.get(rid, "")):
+                    raise gl.vm.UserError("INPUT: quote is not a literal case-sensitive substring of registered response")
+            else:
+                ms_url = case.manuscript_url
+                ms_digest = case.manuscript_digest
+
+                def _verify_ms_quote() -> str:
+                    resp = gl.nondet.web.get(ms_url)
+                    if getattr(resp, "status", 200) != 200:
+                        return "ERR_SOURCE"
+                    raw_bytes = resp.body if isinstance(resp.body, (bytes, bytearray)) else str(resp.body).encode("utf-8")
+                    if hashlib.sha256(raw_bytes).hexdigest() != ms_digest:
+                        return "ERR_DIGEST"
+                    ms_text = raw_bytes.decode("utf-8", errors="replace")
+                    if len(ms_text) > MAX_ANALYSIS_CHARS:
+                        return "ERR_LIMIT"
+                    if ws_quote not in _collapse_ws(ms_text):
+                        return "ERR_QUOTE"
+                    return "OK"
+
+                check = gl.eq_principle.strict_eq(_verify_ms_quote)
+                if check != "OK":
+                    raise gl.vm.UserError(
+                        f"INPUT: quote is not a literal case-sensitive substring of digest-verified manuscript ({check})"
+                    )
+
         assessments = json.loads(case.assessments_json or "[]")
         found = False
         for a in assessments:
@@ -609,8 +658,15 @@ Return ONLY valid JSON:
                 if a.get("status") != "AMBIGUOUS":
                     raise gl.vm.UserError(f"STATE: comment {rid} is not AMBIGUOUS")
                 a["status"] = code
-                a["quote"] = "[HUMAN_RESOLVED]"
-                a["quote_source"] = "human"
+                a["human_resolved"] = True
+                if code == "ADDRESSED":
+                    a["quote"] = clean_quote
+                    a["quote_source"] = q_source
+                    a["quote_verified"] = True
+                else:
+                    a["quote"] = ""
+                    a["quote_source"] = ""
+                    a["quote_verified"] = False
                 found = True
                 break
         if not found:
@@ -642,12 +698,23 @@ Return ONLY valid JSON:
         if clean_ref not in self.cases:
             return False
         case = self.cases[clean_ref]
-        return (
-            not case.revoked
-            and case.verdict == "READY_FOR_REREVIEW"
-            and case.digest_verified
-            and case.full_coverage_verified
-            and case.commitment == expected_commitment.strip().lower()
+        if (
+            case.revoked
+            or case.verdict != "READY_FOR_REREVIEW"
+            or not case.digest_verified
+            or not case.full_coverage_verified
+            or case.commitment != expected_commitment.strip().lower()
+        ):
+            return False
+        assessments = json.loads(case.assessments_json or "[]")
+        if not assessments:
+            return False
+        return all(
+            a.get("status") == "ADDRESSED"
+            and a.get("quote_verified") is True
+            and a.get("quote_source") in ("response", "manuscript")
+            and len(_collapse_ws(str(a.get("quote", "")))) >= 6
+            for a in assessments
         )
 
     @gl.public.view

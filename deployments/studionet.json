@@ -2,9 +2,10 @@
   "network": "studionet",
   "chainId": 61999,
   "contract": "RebuttalLedger",
-  "contractAddress": "0x678b269042E570cfdC69D433B21CB86a6D20cae0",
+  "contractAddress": "0xE9E49AC79B7CD166ac74A86aa509ADF1b7d92e6b",
   "deployerAddress": "0x6A6916cFe543A8eCA9fC62981C407d4eB997D775",
-  "deployTxHash": "0xace6c7f27b74a120b800680d805c9994f878160eb0b76734225d7e3f4bf06823",
-  "explorerUrl": "https://explorer-studio.genlayer.com/address/0x678b269042E570cfdC69D433B21CB86a6D20cae0",
-  "consensusStatus": "ACCEPTED"
+  "deployTxHash": "0x3666a5c63639209ca89791e6832c6cd9dd93948db8359aa42706f0be345fd187",
+  "explorerUrl": "https://explorer-studio.genlayer.com/address/0xE9E49AC79B7CD166ac74A86aa509ADF1b7d92e6b",
+  "consensusStatus": "ACCEPTED",
+  "supersedes": "0x678b269042E570cfdC69D433B21CB86a6D20cae0"
 }

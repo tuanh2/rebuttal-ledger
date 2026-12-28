@@ -4,13 +4,15 @@ Commit-pinned, SHA-256 digest-bound peer-review rebuttal coverage verification o
 
 ## 1. Deployed Contract (StudioNet)
 
+> **Superseded Deployment:** `0x678b269042E570cfdC69D433B21CB86a6D20cae0` was superseded after steward feedback to require a verified literal quote from the registered response or digest-verified manuscript during manual `resolve_ambiguous(..., "ADDRESSED", ...)` before `is_ready_for_rereview()` can return `True`.
+
 | Field | Value |
 | :--- | :--- |
 | **Network** | `GenLayer StudioNet` |
 | **Chain ID** | `61999` |
-| **Contract Address** | `0x678b269042E570cfdC69D433B21CB86a6D20cae0` |
+| **Contract Address** | `0xE9E49AC79B7CD166ac74A86aa509ADF1b7d92e6b` |
 | **Deployer** | `0x6A6916cFe543A8eCA9fC62981C407d4eB997D775` |
-| **Deploy Tx Hash** | `0xace6c7f27b74a120b800680d805c9994f878160eb0b76734225d7e3f4bf06823` |
+| **Deploy Tx Hash** | `0x3666a5c63639209ca89791e6832c6cd9dd93948db8359aa42706f0be345fd187` |
 | **Consensus Status** | `ACCEPTED` |
 
 ## 2. Problem & Overview
@@ -84,5 +86,9 @@ genvm-lint check contracts/RebuttalLedger.py
 pytest tests -v
 genlayer network info
 genlayer deploy --contract "contracts/RebuttalLedger.py"
-genlayer call 0x678b269042E570cfdC69D433B21CB86a6D20cae0 get_totals
+genlayer call 0xE9E49AC79B7CD166ac74A86aa509ADF1b7d92e6b get_totals
 ```
+
+## Changelog
+
+1. **Judge-Feedback Fix (Steward Reject):** Removed standalone `[HUMAN_RESOLVED]` bypass in `resolve_ambiguous()`, required verified case-sensitive literal `quote` + `quote_source` (`response` or digest-verified `manuscript`) for `ADDRESSED` resolution, enforced `quote_verified == True` across all items in `is_ready_for_rereview()`, added regression tests (`8/8` pytest passing), and redeployed to `0xE9E49AC79B7CD166ac74A86aa509ADF1b7d92e6b`.
